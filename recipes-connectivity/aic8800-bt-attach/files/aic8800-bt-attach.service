@@ -1,0 +1,11 @@
+[Unit]
+Description=Attach AIC8800 Bluetooth on UART1 (ttyS1)
+# Started by 99-aic8800-bt-attach.rules when the AIC8800 Wi-Fi interface appears.
+BindsTo=dev-ttyS1.device
+After=dev-ttyS1.device
+
+[Service]
+Type=forking
+# The BSP configures the controller for UART at 1.5 Mbaud with hardware flow
+# control and low-power mode disabled (aicbt_patch_table_load in aic8800_bsp).
+ExecStart=/usr/bin/hciattach -s 1500000 /dev/ttyS1 any 1500000 flow nosleep

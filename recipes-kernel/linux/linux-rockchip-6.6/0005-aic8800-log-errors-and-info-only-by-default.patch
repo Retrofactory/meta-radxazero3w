@@ -1,0 +1,34 @@
+From: Arcadia maintainers <maintainers@retrofactory.net>
+Subject: [PATCH] aic8800: log errors and info only by default
+
+The AIC8800 BSP and FullMAC drivers default to LOGDEBUG and LOGTRACE, which
+floods the kernel log with per-message Wi-Fi traces, pushes boot messages out
+of the ring buffer and costs CPU. Default both to LOGERROR|LOGINFO. The FullMAC
+level can still be raised with the aicwf_dbg_level module parameter.
+
+Upstream-Status: Inappropriate [configuration]
+---
+diff --git a/drivers/net/wireless/aic8800/aic8800_bsp/aic_bsp_main.c b/drivers/net/wireless/aic8800/aic8800_bsp/aic_bsp_main.c
+--- a/drivers/net/wireless/aic8800/aic8800_bsp/aic_bsp_main.c
++++ b/drivers/net/wireless/aic8800/aic8800_bsp/aic_bsp_main.c
+@@ -15,7 +15,7 @@
+ #define DRV_AUTHOR            "AICSemi"
+ #define DRV_VERS_MOD          "1.0"
+ 
+-int aicwf_dbg_level_bsp = LOGERROR|LOGINFO|LOGDEBUG|LOGTRACE;
++int aicwf_dbg_level_bsp = LOGERROR|LOGINFO;
+ 
+ static struct platform_device *aicbsp_pdev;
+ 
+diff --git a/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_main.c b/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_main.c
+--- a/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_main.c
++++ b/drivers/net/wireless/aic8800/aic8800_fdrv/rwnx_main.c
+@@ -510,7 +510,7 @@
+ 
+ 
+ extern uint8_t scanning;
+-int aicwf_dbg_level = LOGERROR|LOGINFO|LOGDEBUG|LOGTRACE;
++int aicwf_dbg_level = LOGERROR|LOGINFO;
+ module_param(aicwf_dbg_level, int, 0660);
+ int testmode = 0;
+ char aic_fw_path[200];

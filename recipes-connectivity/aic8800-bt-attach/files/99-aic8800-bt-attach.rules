@@ -1,0 +1,5 @@
+# Attach the AIC8800D80 Bluetooth controller on UART1 as soon as the Wi-Fi
+# driver (aicwf_sdio) has loaded the combo firmware. The controller only
+# accepts the host attach shortly after that firmware load; attaching later
+# leaves HCI reset timing out with no bytes returned.
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="aicwf_sdio", TAG+="systemd", ENV{SYSTEMD_WANTS}+="aic8800-bt-attach.service"
