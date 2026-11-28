@@ -1,0 +1,36 @@
+From: Retrofactory <dev@retrofactory.net>
+Subject: [PATCH] mppdec: skip bufferless frames before format-change check
+
+An MPP EOS marker can have no buffer or video dimensions. Testing it
+for a format change can renegotiate the output with zero width, which
+triggers a GstVideoDecoder assertion after otherwise successful decode.
+
+Keep processing explicit info-change notifications, but let bufferless
+markers reach the existing EOS handling before comparing video formats.
+
+Upstream-Status: Pending
+---
+ gst/rockchipmpp/gstmppdec.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+--- a/gst/rockchipmpp/gstmppdec.c
++++ b/gst/rockchipmpp/gstmppdec.c
+@@ -860,15 +860,15 @@ gst_mpp_dec_loop (GstVideoDecoder * decoder)
+     goto info_change;
+   }
+ 
++  if (!mpp_frame_get_buffer (mframe))
++    goto out;
++
+   if (!self->convert && gst_mpp_info_changed (&self->info, mframe)) {
+     self->task_ret = gst_mpp_dec_apply_info_change (decoder, mframe);
+     if (self->task_ret != GST_FLOW_OK)
+       goto info_change;
+   }
+ 
+-  if (!mpp_frame_get_buffer (mframe))
+-    goto out;
+-
+   mode = mpp_frame_get_mode (mframe);
+ #ifdef MPP_FRAME_FLAG_IEP_DEI_MASK
+   /* IEP deinterlaced */

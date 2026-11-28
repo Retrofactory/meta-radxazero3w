@@ -18,7 +18,10 @@ DEPENDS = " \
 "
 
 SRCREV = "fa0d862a2a5135f0b5e19cdb19aac2355bad2dd3"
-SRC_URI = "git://github.com/Meonardo/gst-rockchip.git;protocol=https;branch=main"
+SRC_URI = "git://github.com/Meonardo/gst-rockchip.git;protocol=https;branch=main \
+    file://0001-mppdec-skip-bufferless-frames-before-renegotiation.patch \
+    file://0002-mppvideodec-negotiate-linear-nv12-dma-drm.patch \
+"
 
 
 inherit meson pkgconfig
