@@ -1,5 +1,5 @@
-From: Retrofactory <dev@retrofactory.net>
-Subject: [PATCH] mppdec: skip bufferless frames before format-change check
+From: Jeffy Chen <jeffy.chen@rock-chips.com>
+Subject: [PATCH] mppdec: Fix crash when getting EOS without buffer
 
 An MPP EOS marker can have no buffer or video dimensions. Testing it
 for a format change can renegotiate the output with zero width, which
@@ -8,7 +8,8 @@ triggers a GstVideoDecoder assertion after otherwise successful decode.
 Keep processing explicit info-change notifications, but let bufferless
 markers reach the existing EOS handling before comparing video formats.
 
-Upstream-Status: Pending
+Upstream-Status: Backport [https://github.com/radxa-pkg/gstreamer-rockchip/commit/65098a9b3ae9180be5f1b361f576c9ee1434da2a]
+Signed-off-by: Jeffy Chen <jeffy.chen@rock-chips.com>
 ---
  gst/rockchipmpp/gstmppdec.c | 6 +++---
  1 file changed, 3 insertions(+), 3 deletions(-)
