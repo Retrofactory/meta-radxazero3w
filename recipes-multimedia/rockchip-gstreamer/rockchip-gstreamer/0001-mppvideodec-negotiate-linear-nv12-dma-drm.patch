@@ -1,0 +1,132 @@
+From: Retrofactory <dev@retrofactory.net>
+Subject: [PATCH] mppdec: negotiate linear NV12 DMA_DRM and preserve plain caps
+
+Advertise the linear NV12 DRM representation for video decoders and
+select it only when a trusted downstream endpoint accepts it. Keep
+native video info and per-buffer layout metadata unchanged.
+
+For other linear caps, check whether the peer accepts the DMA-BUF
+feature itself, not just the unfeatured format. Avoid mutating caps
+shared with the result of gst_caps_intersect(), which can be a reference
+to the original caps (e.g. with the ANY caps returned by fakesink).
+
+Upstream-Status: Pending
+---
+diff --git a/gst/rockchipmpp/gstmppdec.c b/gst/rockchipmpp/gstmppdec.c
+index c48dca4..6b6cfea 100644
+--- a/gst/rockchipmpp/gstmppdec.c
++++ b/gst/rockchipmpp/gstmppdec.c
+@@ -613,6 +613,37 @@ gst_mpp_dec_query_endpoint_caps (GstVideoDecoder * decoder, gboolean * trusted)
+   return caps;
+ }
+ 
++static gboolean
++gst_mpp_dec_try_linear_nv12 (GstVideoDecoder * decoder,
++    GstVideoCodecState * state, const GstCaps * endpoint)
++{
++  GstVideoInfoDmaDrm drm_info;
++  GstCaps *caps, *templ;
++  gboolean accepted;
++
++  if (GST_VIDEO_INFO_FORMAT (&state->info) != GST_VIDEO_FORMAT_NV12)
++    return FALSE;
++
++  gst_video_info_dma_drm_init (&drm_info);
++  if (!gst_video_info_dma_drm_from_video_info (&drm_info, &state->info,
++          DRM_FORMAT_MOD_LINEAR))
++    return FALSE;
++
++  caps = gst_video_info_dma_drm_to_caps (&drm_info);
++  if (!caps)
++    return FALSE;
++
++  /* Only mppvideodec advertises this representation. */
++  templ = gst_pad_get_pad_template_caps (GST_VIDEO_DECODER_SRC_PAD (decoder));
++  accepted = gst_caps_can_intersect (templ, caps)
++      && gst_caps_can_intersect (endpoint, caps);
++  if (accepted)
++    gst_caps_replace (&state->caps, caps);
++  gst_caps_unref (templ);
++  gst_caps_unref (caps);
++  return accepted;
++}
++
+ static gboolean
+ gst_mpp_dec_update_video_info (GstVideoDecoder * decoder, GstVideoFormat format,
+     guint width, guint height, gint hstride, gint vstride, guint align,
+@@ -729,47 +760,23 @@ gst_mpp_dec_update_video_info (GstVideoDecoder * decoder, GstVideoFormat format,
+     gst_caps_set_features (output_state->caps, 0,
+         gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+   } else {
+-    /*
+-     * The decoder's output buffers always wrap MPP buffers, i.e.
+-     * dmabufs.  Advertise that through the caps feature when the
+-     * negotiation endpoint downstream keeps accepting the buffer
+-     * format, so dmabuf-aware sinks (glupload, waylandsink, kmssink)
+-     * pick their zero-copy paths instead of keying off the plain caps.
+-     *
+-     * The feature itself cannot be probed through caps queries:
+-     * intersecting DMABuf caps with system-memory caps succeeds by
+-     * design here (dma memory is mappable), and 1:1 converters
+-     * propagate every feature through their templates while being
+-     * unable to cross features when a conversion is actually needed.
+-     * So look through plain 1:1 converters instead (stopping at
+-     * capsfilters, whose answer already includes their constraint)
+-     * and only offer the feature when the endpoint accepts the plain
+-     * format.  Downstreams that would need a conversion keep
+-     * negotiating the plain caps like before; they map the dmabuf
+-     * memory through the generic memory API anyway.
+-     */
+     gboolean trusted = FALSE;
+     GstCaps *endpoint = gst_mpp_dec_query_endpoint_caps (decoder, &trusted);
+ 
+-    /* The feature is only offered when the walk reached a
+-     * self-constrained endpoint: it is the one case where "endpoint
+-     * accepts plain NV12" implies "endpoint accepts the DMABuf
+-     * feature" without a feature-crossing converter in between.  Bins
+-     * (playbin decodebin/playsink/sink bins) answer through their
+-     * children's templates, which propagate features the converters
+-     * between here and there cannot carry, so they are distrusted. */
+-    if (endpoint && trusted) {
+-      GstCaps *probe = gst_caps_intersect (output_state->caps, endpoint);
+-
+-      if (!gst_caps_is_empty (probe))
+-        gst_caps_set_features (output_state->caps, 0,
+-            gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+-
+-      gst_caps_unref (probe);
+-      gst_caps_unref (endpoint);
+-    } else if (endpoint) {
+-      gst_caps_unref (endpoint);
++    /* Wrapped MPP buffers are mappable DMA-BUFs. Keep plain caps for
++     * opaque or unconstrained peers, and only add a memory feature if
++     * the endpoint accepts that feature, not just the pixel format. */
++    if (endpoint && trusted && !gst_caps_is_any (endpoint) &&
++        !gst_mpp_dec_try_linear_nv12 (decoder, output_state, endpoint)) {
++      GstCaps *legacy = gst_caps_copy (output_state->caps);
++
++      gst_caps_set_features (legacy, 0,
++          gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
++      if (gst_caps_can_intersect (endpoint, legacy))
++        gst_caps_replace (&output_state->caps, legacy);
++      gst_caps_unref (legacy);
+     }
++    gst_clear_caps (&endpoint);
+   }
+ 
+   *info = output_state->info;
+diff --git a/gst/rockchipmpp/gstmppvideodec.c b/gst/rockchipmpp/gstmppvideodec.c
+index 6e91b82..905413f 100644
+--- a/gst/rockchipmpp/gstmppvideodec.c
++++ b/gst/rockchipmpp/gstmppvideodec.c
+@@ -74,8 +74,10 @@ static GstStaticPadTemplate gst_mpp_video_dec_src_template =
+     GST_PAD_SRC,
+     GST_PAD_ALWAYS,
+     GST_STATIC_CAPS (MPP_DEC_CAPS_MAKE ("{" MPP_DEC_FORMATS "}") ";"
++        GST_VIDEO_CAPS_MAKE_WITH_FEATURES (GST_CAPS_FEATURE_MEMORY_DMABUF,
++            "DMA_DRM") ", drm-format = (string) NV12;"
+         MPP_DEC_CAPS_MAKE_DMA_DRM_AFBC ";" MPP_DEC_CAPS_MAKE_DMA_DRM_RFBC ";")
+     );
+ 
+ static MppCodingType
+ gst_mpp_video_dec_get_mpp_type (GstStructure * s)

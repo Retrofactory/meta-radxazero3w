@@ -4,7 +4,7 @@
 SUMMARY = "GStreamer plugins for Rockchip hardware acceleration"
 DESCRIPTION = "GStreamer 1.0 plugins using Rockchip MPP for hardware-accelerated \
 video encoding, decoding, and RGA for color space conversion"
-HOMEPAGE = "https://github.com/Meonardo/gst-rockchip"
+HOMEPAGE = "https://github.com/JeffyCN/mirrors/tree/gstreamer-rockchip"
 SECTION = "multimedia"
 LICENSE = "LGPL-2.1-or-later"
 LIC_FILES_CHKSUM = "file://COPYING;md5=4fbd65380cdd255951079008b364516c"
@@ -17,11 +17,14 @@ DEPENDS = " \
     libdrm \
 "
 
-SRCREV = "fa0d862a2a5135f0b5e19cdb19aac2355bad2dd3"
-SRC_URI = "git://github.com/Meonardo/gst-rockchip.git;protocol=https;branch=main \
-    file://0001-mppdec-skip-bufferless-frames-before-renegotiation.patch \
-    file://0002-mppvideodec-negotiate-linear-nv12-dma-drm.patch \
+SRCREV = "d33af1daedf36247782d57d6539bdd1162a1dd07"
+SRC_URI = "git://github.com/JeffyCN/mirrors.git;protocol=https;branch=gstreamer-rockchip \
+    file://0001-mppvideodec-negotiate-linear-nv12-dma-drm.patch \
 "
+
+# This mirror also contains unrelated histories, including the Linux kernel.
+BB_GIT_SHALLOW = "1"
+BB_GIT_SHALLOW_DEPTH = "1"
 
 
 inherit meson pkgconfig
